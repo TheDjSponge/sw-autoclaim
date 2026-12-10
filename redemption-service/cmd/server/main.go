@@ -85,9 +85,9 @@ func runMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 
 	results, err := provider.Up(ctx)
 	if err != nil {
-		return fmt.Errorf("Error when trying to run goose up: %w", err)
+		return fmt.Errorf("apply migrations: %w", err)
 	}
-	log.Printf("apply migrations: %v", results)
+	log.Printf("Migrations applied: %v", results)
 
 	return nil
 
