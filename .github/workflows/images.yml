@@ -1,0 +1,62 @@
+name: Build images
+
+# Images are built when a Release is published (tag vX.Y.Z), not on every push.
+# workflow_dispatch: rerun by hand; pick the release tag as the ref, or no version tag is produced.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: sw-autoclaim-redemption
+            context: redemption-service
+            target: prod
+          - image: sw-autoclaim-discord-bot
+            context: discord-bot
+            target: ""
+          - image: sw-autoclaim-scraper
+            context: coupon-scraper
+            target: ""
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The homelab runs on arm64; GitHub's runners are x86, so build through QEMU emulation.
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64,linux/amd64
+          push: true
+          target: ${{ matrix.target }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Reuse unchanged layers (dependencies) from the previous build: emulated builds are slow.
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
